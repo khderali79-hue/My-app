@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>The Right Way - اختبارات البكالوريا العلمي</title>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background-color: #0f172a;
+      color: #f8fafc;
+      margin: 0;
+      padding: 20px;
+      line-height: 1.6;
+    }
+    .container {
+      max-width: 700px;
+      margin: auto;
+      background: #1e293b;
+      padding: 24px;
+      border-radius: 16px;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.3);
+    }
+    h1, h2 { color: #38bdf8; margin-top: 0; }
+    label { display: block; margin-top: 14px; font-weight: bold; }
+    input, select, textarea, button {
+      width: 100%;
+      padding: 12px;
+      margin-top: 6px;
+      border-radius: 10px;
+      border: 1px solid #334155;
+      background: #0f172a;
+      color: #f8fafc;
+      font-size: 16px;
+      box-sizing: border-box;
+    }
+    button {
+      background: #0284c7;
+      border: none;
+      font-weight: bold;
+      cursor: pointer;
+      margin-top: 18px;
+    }
+    button:hover { background: #0369a1; }
+    .secondary-btn { background: #475569; }
+    .question-box {
+      background: #0f172a;
+      padding: 16px;
+      border-radius: 12px;
+      margin-top: 16px;
+      border: 1px solid #334155;
+    }
+    .option-label {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: normal;
+      background: #1e293b;
+      padding: 10px;
+      border-radius: 8px;
+      margin-top: 8px;
+      cursor: pointer;
+    }
+    .option-label input { width: auto; margin: 0; }
+    .hidden { display: none; }
+    .badge {
+      display: inline-block;
+      background: #0369a1;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 13px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 16px;
+      font-size: 14px;
+    }
+    th, td {
+      border: 1px solid #334155;
+      padding: 10px;
+      text-align: right;
+    }
+    th { background: #0f172a; color: #38bdf8; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div style="display:flex; justify-content:space-between; align-items:center;">
+      <h1>The Right Way</h1>
+      <button class="secondary-btn" style="width:auto; margin:0; padding:8px 14px;" onclick="toggleAdmin()">لوحة المشرف</button>
+    </div>
+    <p>منصة اختبارات البكالوريا العلمي المدعومة بالذكاء الاصطناعي.</p>
+
+    <div id="student-section">
+      <label for="studentName">اسم الطالب الكامل:</label>
+      <input type="text" id="studentName" placeholder="اكتب اسمك هنا..." />
+
+      <label for="subject">اختر المادة:</label>
+      <select id="subject">
+        <option value="العلوم الطبيعية (علم الأحياء)">العلوم الطبيعية (علم الأحياء)</option>
+        <option value="الفيزياء">الفيزياء</option>
+        <option value="الكيمياء">الكيمياء</option>
+        <option value="الرياضيات">الرياضيات</option>
+      </select>
+
+      <label for="bookText">نص الدرس أو الفقرة من الكتاب الوزاري (للتوليد الدقيق):</label>
+      <textarea id="bookText" rows="4" placeholder="الصق هنا فقرة من الكتاب الوزاري ليولّد Gemini أسئلة منها حصراً..."></textarea>
+
+      <button id="generateBtn" onclick="generateQuiz()">توليد اختبار (3 أسئلة) عبر Gemini</button>
+
+      <div id="quizContainer" class="hidden"></div>
+      <button id="submitBtn" class="hidden" onclick="submitQuiz()">إرسال الإجابات وحفظ العلامة</button>
+      <div id="resultBox" class="question-box hidden"></div>
+    </div>
+
+    <div id="admin-section" class="hidden">
+      <h2>صفحة المشرف السرية - نتائج الطلاب</h2>
+      <div id="admin-login">
+        <label for="adminPass">كلمة مرور المشرف:</label>
+        <input type="password" id="adminPass" placeholder="أدخل كلمة المرور..." />
+        <button onclick="loginAdmin()">دخول</button>
+      </div>
+      <div id="admin-data" class="hidden">
+        <button onclick="loadResults()">تحديث العلامات من Firestore</button>
+        <table>
+          <thead>
+            <tr>
+              <th>اسم الطالب</th>
+              <th>المادة</th>
+              <th>العلامة</th>
+              <th>التاريخ</th>
+            </tr>
+          </thead>
+          <tbody id="resultsTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
+    import { getFirestore, collection, addDoc, getDocs, query, orderBy, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
+
+    const GEMINI_API_KEY = "AQ.Ab8RN6LH3Sm4DtT3p8R500HL2cqANIJM3-tvTtvdML2y6RaKLA";
+    const ADMIN_SECRET_PASSWORD = "KhdWt#@%/@_:7ewsb_8963ewsvijvs345^";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyCyM72tb3UgeshgG1sqhPMoSO_2Pkhxz6Q",
+      authDomain: "bac-sience-exam.firebaseapp.com",
+      projectId: "bac-sience-exam",
+      storageBucket: "bac-sience-exam.firebasestorage.app",
+      messagingSenderId: "1019120957159",
+      appId: "1:1019120957159:web:e0212b40cb94915b385442",
+      measurementId: "G-ML4RX3L9QQ"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+
+    let currentQuestions = [];
+
+    window.toggleAdmin = () => {
+      document.getElementById("student-section").classList.toggle("hidden");
+      document.getElementById("admin-section").classList.toggle("hidden");
+    };
+
+    window.loginAdmin = () => {
+      const pass = document.getElementById("adminPass").value;
+      if (pass === ADMIN_SECRET_PASSWORD) {
+        document.getElementById("admin-login").classList.add("hidden");
+        document.getElementById("admin-data").classList.remove("hidden");
+        window.loadResults();
+      } else {
+        alert("كلمة المرور غير صحيحة!");
+      }
+    };
+
+    window.generateQuiz = async () => {
+      const subject = document.getElementById("subject").value;
+      const bookText = document.getElementById("bookText").value.trim();
+      const btn = document.getElementById("generateBtn");
+
+      if (!bookText) {
+        alert("يرجى لصق فقرة من الدرس أولاً ليعتمد عليها الذكاء الاصطناعي.");
+        return;
+      }
+
+      btn.disabled = true;
+      btn.textContent = "جاري توليد الأسئلة عبر Gemini...";
+
+      const prompt = `أنت أستاذ خبير في منهاج البكالوريا العلمي السوري لمادة ${subject}.
+استناداً حصراً إلى النص التالي من الكتاب الوزاري:
+"""
+${bookText}
+"""
+أنشئ 3 أسئلة اختيار من متعدد (أتمتة) دقيقة بمستوى الامتحان الوزاري.
+أعد النتيجة بصيغة JSON فقط بدون أي نص إضافي أو علامات markdown، وفق البنية التالية:
+[
+  {
+    "question": "نص السؤال",
+    "options": ["الخيار الأول", "الخيار الثاني", "الخيار الثالث", "الخيار الرابع"],
+    "correctIndex": 0,
+    "explanation": "تعليل الإجابة الصحيحة باختصار"
+  }
+]`;
+
+      try {
+        const response = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${GEMINI_API_KEY}`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              contents: [{ parts: [{ text: prompt }] }]
+            })
+          }
+        );
+
+        const data = await response.json();
+        if (!response.ok || !data.candidates || !data.candidates[0]) {
+          throw new Error(data.error?.message || "استجابة غير متوقعة من Gemini");
+        }
+        let rawText = data.candidates[0].content.parts[0].text;
+        rawText = rawText.replace(/```json|```/g, "").trim();
+        currentQuestions = JSON.parse(rawText);
+
+        renderQuestions();
+      } catch (error) {
+        console.error(error);
+        alert("حدث خطأ أثناء الاتصال بـ Gemini. تأكد من صلاحية المفتاح والإنترنت.");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "توليد اختبار (3 أسئلة) عبر Gemini";
+      }
+    };
+
+    function renderQuestions() {
+      const container = document.getElementById("quizContainer");
+      container.innerHTML = "";
+      container.classList.remove("hidden");
+      document.getElementById("submitBtn").classList.remove("hidden");
+      document.getElementById("resultBox").classList.add("hidden");
+
+      currentQuestions.forEach((q, qIndex) => {
+        const div = document.createElement("div");
+        div.className = "question-box";
+        div.innerHTML = `<span class="badge">السؤال ${qIndex + 1}</span><p><strong>${q.question}</strong></p>`;
+
+        q.options.forEach((opt, optIndex) => {
+          div.innerHTML += `
+            <label class="option-label">
+              <input type="radio" name="q_${qIndex}" value="${optIndex}" />
+              <span>${opt}</span>
+            </label>
+          `;
+        });
+        container.appendChild(div);
+      });
+    }
+
+    window.submitQuiz = async () => {
+      const studentName = document.getElementById("studentName").value.trim();
+      const subject = document.getElementById("subject").value;
+
+      if (!studentName) {
+        alert("يرجى إدخال اسم الطالب قبل إرسال الإجابات.");
+        return;
+      }
+
+      let score = 0;
+      let feedbackHTML = "";
+
+      currentQuestions.forEach((q, index) => {
+        const selected = document.querySelector(`input[name="q_${index}"]:checked`);
+        const userAns = selected ? parseInt(selected.value) : -1;
+        const isCorrect = userAns === q.correctIndex;
+        if (isCorrect) score++;
+
+        feedbackHTML += `
+          <p>
+            <strong>س${index + 1}:</strong> ${isCorrect ? "✅ إجابة صحيحة" : "❌ إجابة خاطئة"}<br/>
+            <small>الإجابة الصحيحة: ${q.options[q.correctIndex]} — ${q.explanation}</small>
+          </p>
+        `;
+      });
+
+      const finalScore = `${score} / ${currentQuestions.length}`;
+      const resultBox = document.getElementById("resultBox");
+      resultBox.innerHTML = `<h3>نتيجتك يا ${studentName}: ${finalScore}</h3>${feedbackHTML}`;
+      resultBox.classList.remove("hidden");
+
+      try {
+        await addDoc(collection(db, "exam_results"), {
+          studentName,
+          subject,
+          score,
+          total: currentQuestions.length,
+          createdAt: serverTimestamp()
+        });
+        alert("تم حفظ علامتك وإرسالها إلى سجل المشرف بنجاح!");
+      } catch (error) {
+        console.error("Firestore error:", error);
+        alert("تعذر حفظ العلامة في قاعدة البيانات. تحقق من إعدادات Firebase.");
+      }
+    };
+
+    window.loadResults = async () => {
+      const tbody = document.getElementById("resultsTableBody");
+      tbody.innerHTML = "<tr><td colspan='4'>جاري التحميل...</td></tr>";
+
+      try {
+        const q = query(collection(db, "exam_results"), orderBy("createdAt", "desc"));
+        const snapshot = await getDocs(q);
+        tbody.innerHTML = "";
+
+        if (snapshot.empty) {
+          tbody.innerHTML = "<tr><td colspan='4'>لا توجد نتائج مسجلة بعد.</td></tr>";
+          return;
+        }
+
+        snapshot.forEach((doc) => {
+          const item = doc.data();
+          const dateStr = item.createdAt ? item.createdAt.toDate().toLocaleString("ar-SY") : "الآن";
+          tbody.innerHTML += `
+            <tr>
+              <td>${item.studentName}</td>
+              <td>${item.subject}</td>
+              <td><strong>${item.score} / ${item.total}</strong></td>
+              <td>${dateStr}</td>
+            </tr>
+          `;
+        });
+      } catch (error) {
+        console.error(error);
+        tbody.innerHTML = "<tr><td colspan='4'>حدث خطأ في جلب البيانات.</td></tr>";
+      }
+    };
+  </script>
+</body>
+</html>
